@@ -26,7 +26,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import messagebox
 
-APP_VERSION = "0.3.9"
+APP_VERSION = "0.3.10"
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
@@ -370,12 +370,34 @@ def load_json(path, default):
     return d
 
 
+def _replace_with_retry(src, dst, tries=3, wait=0.05):
+    """os.replace 带短暂重试：Windows 上杀软/索引器瞬时占用目标文件会报 PermissionError，
+    放弃即等于这次保存丢失（P-021）。占用持续到用尽次数则原样抛出。"""
+    for i in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
+
+
 def save_json(path, data):
+    """原子写（P-021）：先写同目录临时件再替换。直接 open(path,"w") 会先清空原文件，
+    写到一半被注销/硬杀打断就留下半截 JSON——load_json 解析失败会把整份当损坏件弃用。"""
+    tmp = path + ".tmp"
     try:
-        with open(path, "w", encoding="utf-8") as f:
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
+        _replace_with_retry(tmp, path)
     except OSError:
         pass
+    finally:
+        try:
+            os.remove(tmp)            # 成功时临时件已被替换走；失败时清掉半截件
+        except OSError:
+            pass
 
 
 def load_config():
@@ -1160,6 +1182,8 @@ class App:
 
     def _drag_end(self, _e=None):
         self._pressing = False
+        self._store_geometry()               # P-021：拖动/拉伸一松手就落盘（二者共用本处理）
+        save_config_file(self.cfg)
 
     # ---- 贴边药丸（离开 0.75s 自动折叠、悬停展开、静止不弹跳、拖动/弹窗不折叠）
 
@@ -1393,6 +1417,7 @@ class App:
         self.cfg["targets"] = [t for t in self.cfg["targets"] if t != target]
         self._paused.discard(target)
         self.rebuild_cards()
+        save_config_file(self.cfg)           # P-021：改动点即时落盘，不等 ✕ 退出
 
     # ---- 翻译主流程
 
@@ -1918,6 +1943,7 @@ class App:
             self.cfg["targets"] = order
             self._paused &= set(order)       # 清单里已删的语种，停用记录一并清掉
             self.rebuild_cards()
+            save_config_file(self.cfg)       # P-021：改动点即时落盘，不等 ✕ 退出
             win.destroy()
 
         ent.bind("<KeyRelease>", lambda e: redraw(ent.get()))
@@ -1987,6 +2013,7 @@ class App:
         self.cfg["topmost"] = not bool(self.cfg.get("topmost"))
         self.root.attributes("-topmost", bool(self.cfg["topmost"]))
         self._update_pin()
+        save_config_file(self.cfg)           # P-021：改动点即时落盘，不等 ✕ 退出
 
     def _update_pin(self):
         on = bool(self.cfg.get("topmost"))
@@ -1995,16 +2022,23 @@ class App:
     def set_status(self, text, warn=False, err=False):
         self.lbl_status.configure(text=text, fg=ERR_FG if err else ("#b9770e" if warn else "#8a94a0"))
 
-    def quit_app(self):
-        if self._pill_mode:                  # 药丸态退出：把展开位换算回去存档
+    def _store_geometry(self):
+        """把当前窗口位置同步进 cfg（药丸态按展开位换算，与 _exit_pill 的还原规则一致）。
+        展开态先 update_idletasks：刚发出的 geometry 请求要等配置事件回来 winfo 才是真值
+        （main() 里 --minimized 折叠前同款处理），否则松手瞬间存到的是上一拍的位置。"""
+        if self._pill_mode:                  # 药丸态：把展开位换算回去存档
             sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
             w, h = self._normal_size
             self.cfg["window"] = {"x": max(0, sw - w), "y": max(0, min(self._pill_y, sh - h)),
                                   "w": w, "h": h}
         else:
+            self.root.update_idletasks()
             self.cfg["window"] = {"x": self.root.winfo_x(), "y": self.root.winfo_y(),
                                   "w": self.root.winfo_width(), "h": self.root.winfo_height()}
         self.cfg["pill_y"] = self._pill_y
+
+    def quit_app(self):
+        self._store_geometry()
         save_config_file(self.cfg)
         save_cache_file(self.cache)
         save_history_file(self.history)
@@ -2047,6 +2081,54 @@ def run_smoke():
     save_config_file(cfg)
     cfg2 = load_config()
     check("config roundtrip", cfg2["targets"] == ["DE"] and "save_history" in cfg2 and cfg2["host_mode"] == "auto")
+
+    # 1b 原子写（P-021）：失败/打断不留半截文件、旧文件原样、临时件清理、目标被占短暂重试
+    ap = os.path.join(tmp, "atomic.json")
+    save_json(ap, {"a": 1})
+    with open(ap, encoding="utf-8") as f:
+        a_before = f.read()
+    check("atomic write: success leaves no temp file",
+          load_json(ap, {}) == {"a": 1} and not os.path.exists(ap + ".tmp"))
+    try:
+        save_json(ap, {"a": 2, "bad": object()})   # json.dump 流式写出：中途抛错 ≈ 写到一半被打断
+        a_raised = False
+    except TypeError:
+        a_raised = True
+    with open(ap, encoding="utf-8") as f:
+        a_after = f.read()
+    check("atomic write: interrupted write keeps old file",
+          a_raised and a_after == a_before and not os.path.exists(ap + ".tmp"))
+    real_replace, a_hits = os.replace, []
+
+    def flaky_replace(src, dst):                    # 目标文件被瞬时占用两次后放行
+        a_hits.append(1)
+        if len(a_hits) < 3:
+            raise PermissionError(13, "busy")
+        return real_replace(src, dst)
+
+    os.replace = flaky_replace
+    try:
+        save_json(ap, {"a": 3})
+    finally:
+        os.replace = real_replace
+    check("atomic write: retries when target is briefly locked",
+          len(a_hits) == 3 and load_json(ap, {}) == {"a": 3})
+
+    def locked_replace(src, dst):                   # 持续被占：按既有语义静默放弃，旧文件原样
+        raise PermissionError(13, "locked")
+
+    os.replace = locked_replace
+    try:
+        save_json(ap, {"a": 4})
+    finally:
+        os.replace = real_replace
+    check("atomic write: locked target keeps old file, temp removed",
+          load_json(ap, {}) == {"a": 3} and not os.path.exists(ap + ".tmp"))
+    with open(ap + ".tmp", "w") as f:               # 上次写到一半被硬杀留下的半截件
+        f.write('{"a": 9, "tar')
+    save_json(ap, {"a": 5})
+    check("atomic write: stale temp overwritten, no stray files",
+          load_json(ap, {}) == {"a": 5} and not os.path.exists(ap + ".tmp"))
 
     # 2 key 存取与掩码
     save_key("  abcd1234:fx  ")

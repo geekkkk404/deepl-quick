@@ -1,7 +1,8 @@
 """打包产物 secret-guard：扫描绿色包 zip，命中疑似密钥/隐私文件即退出非零（构建失败）。
 
 检查项：
-  ① 禁入文件名（key / 配置 / 缓存 / 历史 / 账本 / 可行性分析 / token）——全量文件
+  ① 禁入文件名（key / 配置 / 缓存 / 历史 / 账本 / 可行性分析 / token）——全量文件；
+     另按后缀拦截 *.json.tmp（原子写半截件）与 *.json.corrupt（解析失败改名件）——内容即用户数据
   ② 文本文件里的 uuid 形态字符串（DeepL key 主体形态）——二进制 (.pyd/.dll/.exe) 跳过：
      官方 Python 二进制内嵌编译期 GUID（如 e2011457-…），扫二进制必然全量误报
   ③ 文本文件里的 Authorization/DeepL-Auth-Key 后跟十六进制（真 key 形态）——
@@ -18,6 +19,7 @@ FORBIDDEN_NAMES = {
     "开发账本.md", "可行性分析.md", ".gitee-token", "tasks.json",
     "RELEASE.md", "embed.zip",
 }
+FORBIDDEN_SUFFIXES = (".json.tmp", ".json.corrupt")
 BINARY_EXT = {".pyd", ".dll", ".exe"}
 TEXT_RES = [
     (re.compile(rb"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
@@ -33,7 +35,7 @@ def scan(zip_path: Path) -> list[str]:
     with zipfile.ZipFile(zip_path) as z:
         for n in z.namelist():
             base = n.rsplit("/", 1)[-1]
-            if base in FORBIDDEN_NAMES:
+            if base in FORBIDDEN_NAMES or base.endswith(FORBIDDEN_SUFFIXES):
                 hits.append(f"{zip_path.name}: 禁入文件 {n}")
         for info in z.namelist():
             if Path(info).suffix.lower() in BINARY_EXT:

@@ -6,6 +6,7 @@ config.json
 config.json.corrupt
 cache.json
 history.json
+*.json.tmp
 
 # ===== Python =====
 __pycache__/
