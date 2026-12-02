@@ -26,7 +26,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import messagebox
 
-APP_VERSION = "0.3.10"
+APP_VERSION = "0.3.11"
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
@@ -344,16 +344,6 @@ def resolve_ui_lang(mode, detected=None):
 
 
 # ---------------------------------------------------------------- 数据层
-
-def _dbg(msg):
-    """临时调试开关：DQ_DEBUG=1 时把药丸决策写入临时日志（诊断后移除）。"""
-    if os.environ.get("DQ_DEBUG"):
-        try:
-            with open(r"C:\Users\Henry\AppData\Local\Temp\dq_poll.log", "a", encoding="utf-8") as f:
-                f.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
-        except OSError:
-            pass
-
 
 def load_json(path, default):
     if not os.path.exists(path):
@@ -1207,7 +1197,6 @@ class App:
         return self._pill_font.measure(text) + 24
 
     def _enter_pill(self, force=False):
-        _dbg(f"enter_pill force={force} inside={self._pointer_inside()} mode={self._pill_mode}")
         if self._pill_mode:
             return
         if not force and self._pointer_inside():     # 指针在窗内绝不折叠（防弹跳）
@@ -1226,7 +1215,6 @@ class App:
         self._still = (self.root.winfo_pointerx(), self.root.winfo_pointery())
 
     def _exit_pill(self):
-        _dbg("exit_pill called")
         if not self._pill_mode:
             return
         sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
@@ -1238,7 +1226,6 @@ class App:
             widget.pack(**opts)
         self.root.geometry(f"{w}x{h}+{x}+{y}")
         self._pill_mode = False
-        _dbg(f"exit_pill done -> {w}x{h}+{x}+{y} pointer=({self.root.winfo_pointerx()},{self.root.winfo_pointery()})")
         self.scroll.refresh()
 
     def _manual_collapse(self):
@@ -1296,29 +1283,20 @@ class App:
             # RDP/虚拟化下 Motion 事件可能整批丢失——P-007 实测）；静止点不弹（P-003）
             px, py = self.root.winfo_pointerx(), self.root.winfo_pointery()
             inside = self._pointer_inside()
-            _dbg(f"poll pill px={px} py={py} inside={inside} still={self._still} "
-                 f"wx={self.root.winfo_x()} wy={self.root.winfo_y()} "
-                 f"ww={self.root.winfo_width()} wh={self.root.winfo_height()}")
             if inside and (px, py) != self._still:
                 self._exit_pill()
         else:
             inside = self._pointer_inside()
-            _dbg(f"poll main px={self.root.winfo_pointerx()} "
-                 f"py={self.root.winfo_pointery()} inside={inside} pressing={self._pressing} "
-                 f"ww={self.root.winfo_width()} wh={self.root.winfo_height()}")
             if (not self._pressing and not self._dialogs_open() and not inside):
                 if self._leave_after is None:
-                    _dbg("schedule collapse in 750ms")
                     self._leave_after = self.root.after(750, self._do_collapse)
             elif self._leave_after is not None:
                 self.root.after_cancel(self._leave_after)
                 self._leave_after = None
-                _dbg("cancel collapse (pointer back)")
         self.root.after(150, self._auto_pill_poll)
 
     def _do_collapse(self):
         self._leave_after = None
-        _dbg("do_collapse fired")
         if (not self._pill_mode and not self._pressing and not self._dialogs_open()
                 and not self._pointer_inside()):
             self._enter_pill()
@@ -1326,7 +1304,6 @@ class App:
     def _pill_motion(self, _e):
         """快速路径：真实移动事件到达时立即展开（轮询兜底见 _auto_pill_poll）。"""
         px, py = self.root.winfo_pointerx(), self.root.winfo_pointery()
-        _dbg(f"pill_motion px={px} py={py} still={self._still} pressing={self._pressing}")
         if self._pill_mode and not self._pressing and (px, py) != self._still:
             self._exit_pill()
 

@@ -12,7 +12,7 @@
 
 ![release](https://img.shields.io/github/v/release/geekkkk404/deepl-quick) ![python](https://img.shields.io/badge/Python-3.8%2B-306998) ![platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078d4) ![license](https://img.shields.io/badge/License-MIT-27ae60) ![selftest](https://img.shields.io/badge/self--test-83%20passing-27ae60)
 
-当前版本：**v0.3.10** ・ License：[MIT](LICENSE)
+当前版本：**v0.3.11** ・ License：[MIT](LICENSE)
 
 [中文](#-中文) ・ [English](#english)
 
@@ -23,8 +23,6 @@
 ### 这是什么
 
 `deepl-quick` 是一款 Windows 桌面翻译小窗：平时缩成一枚「译」胶囊贴在屏幕右缘，鼠标移上去即展开；粘贴或输入任意文本，DeepL 自动检测源语言，把译文同时翻成你勾选的几门常驻语言，逐语种一键复制。呼吸之间完成「看不懂 → 拿走译文」。
-
-同门项目：[QuadTodo](https://github.com/geekkkk404/quad-todo)（四象限待办小窗）—— 同一套「单文件、零依赖、纯本地」的打法。
 
 <p align="center">
   <img src="assets/hero_zh.png" alt="deepl-quick 中文界面" width="520">
@@ -142,6 +140,21 @@ python deepl_quick.pyw --smoke
 2. **Run**: double-click `deepl_quick.pyw` (requires Python 3.8+; nothing to pip-install).
 3. **Paste the key**: click 「设」 in the title bar on first launch, paste, save. The key is stored only in the local `.deepl-key` file next to the script.
 4. Hover the pill to expand, type, press `Ctrl+Enter`.
+
+### Usage
+
+| Action | How |
+|--------|-----|
+| Translate | `Ctrl+Enter` or click "Translate" |
+| Copy one language | "⧉" at the top right of that card |
+| Copy all translations | "Copy all" |
+| Add / remove pinned languages | "＋ Add" to pick; "×" on a card header to remove |
+| Pause one language (saves quota) | "⏸" on the card header pauses, "▶" resumes (this session only) |
+| History | "史" in the title bar; double-click an entry to refill the source text |
+| Settings (key / high-quality mode / history switch / host / auto-start / watchdog / UI language) | "设" in the title bar |
+| Collapse / expand | "—" in the title bar; or automatically on mouse leave / hover |
+| Move / resize | Drag the title bar; "◢" at the bottom right |
+| Always-on-top toggle | "钉" in the title bar (green = on) |
 
 <p align="center">
   <img src="assets/settings_en.png" alt="Settings dialog" width="580">

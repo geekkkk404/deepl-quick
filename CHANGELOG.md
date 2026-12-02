@@ -3,6 +3,15 @@
 All notable changes to deepl-quick are documented here.
 本文件记录 deepl-quick 的全部重要变更。
 
+## v0.3.11 — 2026-12-02
+
+- Removed a leftover debug trace from the pill's hover / collapse state machine: an opt-in switch (`DQ_DEBUG=1`) that appended every 150 ms poll tick — pointer position and window geometry — to a hard-coded temp path, with no size cap (about 60 MB per day when on). It had been off and unused since the first pill debugging, could only ever work on one machine, and is superseded by the forensic log `%TEMP%\dq_exit.log` (metadata only). No behavior change: nothing was written anywhere unless you had set that variable, in which case the file simply stops growing.
+  移除药丸「悬停展开 / 离开折叠」状态机遗留的调试开关（`DQ_DEBUG=1`）：它每 150ms 把指针位置与窗口几何追加写到一个硬编码的临时路径，无体积上限（开着约 60MB/天）。该开关自首次调试药丸后一直关闭未用、只在一台机器上能生效，且已被取证日志 `%TEMP%\dq_exit.log`（仅元数据）取代。无任何行为变化：除非你设过该环境变量，否则任何地方都不会多写或少写东西。
+- README: the Chinese and English halves are symmetric again — the cross-project link line was removed from the Chinese half (the English one went in v0.3.7), and the Chinese-only usage table now has an English counterpart.
+  README：中英两段重新对称——跨项目互链行已从中文段移除（英文段那行 v0.3.7 已删），仅中文段有的「使用」表格补了英文版。
+- Verified: smoke 83/83 unchanged; headless probe 17/17 on the pill state machine with the real poll loop (750 ms delayed auto-collapse, still-point anti-bounce on both the poll and the motion path, hover-to-expand on both paths, nothing scheduled while the pointer is inside, cancel on return, never collapses while dragging or with a dialog open); the v0.3.10 persistence probe still passes 32/32.
+  验证：smoke 83/83 不变；药丸状态机无头探针 17/17（真实轮询循环：750ms 延时自动折叠、静止点在轮询与 Motion 两条路径上均不弹回、悬停展开两条路径均通、指针在窗内不排程、回窗取消、拖动中与弹窗打开时不折叠）；v0.3.10 的持久化探针回归 32/32。
+
 ## v0.3.10 — 2026-12-02
 
 - **Fixed: changes were silently lost unless the window was closed with ✕.** Adding or removing a target language, toggling the pin (always-on-top), and moving or resizing the window only lived in memory and reached `config.json` on a clean exit — so whenever a session ended any other way (signing out of a Remote Desktop session, shutdown, the process being killed) every change since the last ✕ was discarded, and the next launch fell back to an older list (typically "where did my German go?"). These changes are now written the moment they happen: picker OK, the card ×, the pin button, and the end of a drag or resize.
